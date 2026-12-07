@@ -1,0 +1,22 @@
+clinica_medico01 - Costa@9850053
+medico_teste - Costa@9850053
+---
+clinica_dba01 - Loucoste@9850053
+dba_teste - costa9850053
+---
+root - loucoste9850053
+---
+---
+clinica_recepcao01 - Costa@9850053
+---
+clinica_recepcao01 - 
+rececao_teste - Costa@9850053
+---
+clinica_financeiro01 - Costa@9850053
+financeiro_teste - Costa@9850053
+---
+clinica_dba01 - Loucoste@9850053
+dba_teste - costa9850053
+---
+backup_clinica- Clinica@Backup#2026!M7x9 - pGJ@t%FYI0t<(MqG,p
+

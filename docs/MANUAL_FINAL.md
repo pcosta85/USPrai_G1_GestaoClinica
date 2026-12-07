@@ -1,0 +1,4 @@
+# Manual
+1. Abrir a pasta nova no VS Code. 2. Executar INSTALAR.ps1. 3. Executar CONFIGURAR.ps1 com login-path clinica_admin existente. 4. Executar TESTAR.ps1. 5. Executar EXECUTAR.ps1 e autenticar com conta MySQL e conta da aplicação. O menu depende das permissões devolvidas pelo servidor. As operações de escrita usam procedures existentes e exigem confirmação. Não há eliminação direta de pacientes.
+## Recuperação
+Rever scripts em referencia_parte2/scripts. Validar login-path clinica_backup, certificados, espaço e identidade da instância. Realizar backup completo, verificar SHA-256, restaurar exclusivamente na instância isolada 3308 vazia e validar contagens. Para PITR identificar posição do dump e sequência de binlogs, selecionar limite de transação e testar em 3308; não executar replay na produção. Registar RPO e RTO medidos. Não publicar dumps com dados clínicos.

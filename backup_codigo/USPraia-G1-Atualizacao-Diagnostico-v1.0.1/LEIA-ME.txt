@@ -1,0 +1,65 @@
+USPraia-G1-GestaoClinica-Final-v1.0.0
+Atualização incremental: diagnóstico médico
+===========================================
+
+Este pacote NÃO é uma reinstalação do projeto. Não contém dumps nem altera
+configuração TLS, instâncias, tabelas clínicas, triggers ou procedures.
+Utiliza a view e procedure existentes e cria uma permissão de aplicação
+exclusiva para esta ação, associada ao perfil MEDICO ativo.
+
+1. Fechar a aplicação e extrair o ZIP numa pasta separada.
+2. Abrir PowerShell na pasta extraída. A partir daí executar:
+
+$Projeto = "C:\Users\EDEC\Projectos\Universidade\ASBD\USPraia-G1-GestaoClinica-Final-v1.0.0"
+python .\aplicar.py "$Projeto"
+
+Se o Python estiver disponível como py, usar py em vez de python.
+O instalador verifica os pontos de alteração antes de escrever, guarda os
+dois ficheiros originais em backup_codigo_diagnostico_<data>, mantém o
+restante código e valida a sintaxe. Não usa o MySQL.
+Se indicar versão diferente, não force a substituição dos ficheiros.
+
+3. Com a cópia de segurança da base de dados já realizada, executar somente
+o script 01_permissao_diagnostico.sql na instância existente (3307).
+Ainda na pasta extraída, no PowerShell:
+
+$MySQL = "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
+$Sql = Get-Content .\01_permissao_diagnostico.sql -Raw
+& $MySQL --host=127.0.0.1 --port=3307 --protocol=TCP --user=root --password --ssl-mode=VERIFY_IDENTITY --ssl-ca="C:\ASBD\MySQLClinica\certs\ca.pem" --default-character-set=utf8mb4 "--execute=$Sql"
+if ($LASTEXITCODE -ne 0) { throw "Falha ao configurar a permissao." }
+
+Confirme que é mostrada a porta 3307 e a linha MEDICO / CONSULTAS_DIAGNOSTICAR.
+Se a permissão tiver sido anteriormente atribuída a outros perfis, o SELECT
+final mostrará essas associações; este pacote não as remove automaticamente.
+O comando não requer fornecer a palavra-passe no código.
+
+4. Iniciar o programa a partir da pasta original com o ambiente Python
+habitual (por exemplo python main.py ou o Python do ambiente virtual).
+Entrar novamente com o perfil MEDICO. Se o botão não aparecer, validar
+na ligação MySQL do médico:
+CALL clinica_seguranca.sp_minhas_permissoes();
+
+5. Teste de aceitação (apenas em dados fictícios):
+- Abrir Minhas consultas.
+- Selecionar a consulta fictícia 4 ou 5 (se continuar REALIZADA).
+- Clicar Atualizar diagnóstico: os campos devem apresentar valores atuais.
+- Alterar o diagnóstico ou observações e clicar Guardar diagnóstico.
+- Confirmar. A tabela deve recarregar.
+- Verificar na conta MySQL do médico:
+SELECT consulta_id, diagnostico, observacoes, estado FROM gestao_clinica.vw_minhas_consultas WHERE consulta_id = 4;
+(Se escolheu outra consulta, ajustar o ID.)
+- Cancelar, testar diagnóstico vazio, ausência de seleção e consulta sem
+  alterações: não deve ser gravado nenhum registo.
+- O acesso continua sujeito à procedure existente. Confirmar no DBA a
+  auditoria pelo trigger de consultas e que os demais perfis não têm botão.
+
+6. Reversão do código (se necessária):
+Fechar o programa; copiar main.py e app/modules.py do backup para as suas
+localizações originais. Remover app/forms/diagnostico_form.py depois de
+confirmar que foi criado por este pacote. A permissão adicionada pode
+permanecer sem efeito no código antigo. Não restaurar o dump por causa
+desta alteração de interface.
+
+Validação efetuada: instalação sobre o código fornecido, segunda execução
+sem duplicar alterações, compilação e preservação das ações de agenda e
+tratamento. Teste visual no Windows e integração MySQL 3307 pendentes.

@@ -1,0 +1,1197 @@
+﻿
+==================================================
+FICHEIRO: main.py
+==================================================
+
+import platform
+import shutil
+from pathlib import Path
+import customtkinter as ctk
+import psutil
+from tkinter import ttk, messagebox, simpledialog
+from app.auth import autenticar
+from app.database import chamar_procedure
+from app.modules import MODULES_BY_ROLE, ACTIONS
+from app.forms.tratamento_form import TratamentoForm
+
+ctk.set_appearance_mode("dark")
+ctk.set_default_color_theme("blue")
+
+
+class App(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+        self.title("USPraia-G1-GestaoClinica")
+        self.geometry("1280x900")
+        self.minsize(900, 600)
+        self.conn = None
+        self.username = ""
+        self.page = "PreparaÃ§Ã£o"
+        self.pk = None
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.login_screen()
+
+    def clear(self):
+        for w in self.winfo_children():
+            w.destroy()
+
+    def login_screen(self):
+        self.clear()
+        panel = ctk.CTkFrame(self, width=420, height=520, fg_color="#292929")
+        panel.place(relx=0.5, rely=0.5, anchor="center")
+        panel.pack_propagate(False)
+        ctk.CTkLabel(panel, text="GESTÃƒO CLÃNICA", font=("Segoe UI", 28, "bold")).pack(
+            pady=(35, 4)
+        )
+        ctk.CTkLabel(
+            panel, text="Universidade de Santiago | USPraia-G1", text_color="gray65"
+        ).pack(pady=(0, 24))
+        self.user = ctk.CTkEntry(
+            panel, width=310, height=42, placeholder_text="Utilizador MySQL"
+        )
+        self.user.pack(pady=8)
+        self.password = ctk.CTkEntry(
+            panel, width=310, height=42, placeholder_text="Palavra-passe", show="*"
+        )
+        self.password.pack(pady=8)
+        self.appuser = ctk.CTkEntry(
+            panel, width=310, height=42, placeholder_text="Utilizador da aplicaÃ§Ã£o"
+        )
+        self.appuser.pack(pady=8)
+        self.apppass = ctk.CTkEntry(
+            panel,
+            width=310,
+            height=42,
+            placeholder_text="Palavra-passe da aplicaÃ§Ã£o",
+            show="*",
+        )
+        self.apppass.pack(pady=8)
+        self.password.bind("<Return>", lambda e: self.login())
+        ctk.CTkButton(
+            panel, text="Entrar", width=310, height=42, command=self.login
+        ).pack(pady=16)
+        ctk.CTkLabel(
+            panel, text="MySQLClinica â€¢ 127.0.0.1:3307", text_color="gray65"
+        ).pack()
+        self.user.focus_set()
+
+    def login(self):
+        self.sessao = autenticar(
+            self.user.get().strip(),
+            self.password.get(),
+            self.appuser.get().strip(),
+            self.apppass.get(),
+        )
+        self.password.delete(0, "end")
+        self.apppass.delete(0, "end")
+        if not self.sessao:
+            messagebox.showerror("Acesso", "Credenciais, TLS ou perfil invÃ¡lidos.")
+            return
+        self.conn = self.sessao.conexao
+        self.username = self.sessao.username
+        self.modules = {
+            n: t
+            for n, p, t in MODULES_BY_ROLE[self.sessao.perfil]
+            if self.sessao.tem_permissao(p)
+        }
+        self.shell()
+
+    def shell(self):
+        self.clear()
+        self.configure(fg_color="#242424")
+        side = ctk.CTkFrame(self, width=230, corner_radius=0, fg_color="#292929")
+        side.pack(side="left", fill="y")
+        side.pack_propagate(False)
+        ctk.CTkLabel(side, text="GESTÃƒO CLÃNICA", font=("Segoe UI", 22, "bold")).pack(
+            pady=(30, 4)
+        )
+        ctk.CTkLabel(
+            side, text="USPraia-G1 | " + self.sessao.perfil, text_color="gray60"
+        ).pack(pady=(0, 30))
+        self.buttons = {}
+        for name in ["PreparaÃ§Ã£o", *self.modules]:
+            b = ctk.CTkButton(
+                side, text=name, height=32, command=lambda n=name: self.navigate(n)
+            )
+            b.pack(fill="x", padx=15, pady=5)
+            self.buttons[name] = b
+        ctk.CTkButton(
+            side,
+            text="Sair / Terminar sessÃ£o",
+            fg_color="#aa3025",
+            hover_color="#81251e",
+            command=self.logout,
+        ).pack(side="bottom", fill="x", padx=15, pady=(12, 25))
+        ctk.CTkLabel(side, text="VersÃ£o 1.0.0", text_color="gray60").pack(side="bottom")
+        self.content = ctk.CTkFrame(self, fg_color="transparent")
+        self.content.pack(side="left", fill="both", expand=True, padx=25, pady=20)
+        self.navigate("PreparaÃ§Ã£o")
+
+    def navigate(self, name):
+        self.page = name
+        for n, b in self.buttons.items():
+            b.configure(fg_color="#154d70" if n == name else "#21699c")
+        for w in self.content.winfo_children():
+            w.destroy()
+        if name == "PreparaÃ§Ã£o":
+            self.dashboard()
+        else:
+            self.table_page(self.modules[name])
+
+    def heading(self, parent, title, subtitle):
+        ctk.CTkLabel(
+            parent, text=title, font=("Segoe UI", 28, "bold"), anchor="w"
+        ).pack(fill="x", pady=(0, 4))
+        ctk.CTkLabel(parent, text=subtitle, text_color="gray60", anchor="w").pack(
+            fill="x", pady=(0, 25)
+        )
+
+    def dashboard(self):
+        p = ctk.CTkScrollableFrame(self.content, fg_color="transparent")
+        p.pack(fill="both", expand=True)
+        self.heading(
+            p, "PreparaÃ§Ã£o do Ambiente", "Parte I â€” ConfiguraÃ§Ã£o inicial do projeto"
+        )
+        info = ctk.CTkFrame(p, fg_color="#292929")
+        info.pack(fill="x", pady=(0, 18))
+        ctk.CTkLabel(
+            info,
+            justify="left",
+            anchor="w",
+            text="InstituiÃ§Ã£o: Universidade de Santiago\nGrupo: USPraia-G1\nTema: GestÃ£o de ClÃ­nica\nDisciplina: AdministraÃ§Ã£o de Sistemas e Bases de Dados\nAno letivo: 2026/2027\nSistema: "
+            + platform.system()
+            + " "
+            + platform.release(),
+        ).pack(fill="x", padx=20, pady=20)
+        cards = ctk.CTkFrame(p, fg_color="transparent")
+        cards.pack(fill="x")
+        for i in range(3):
+            cards.grid_columnconfigure(i, weight=1, uniform="cards")
+        self.metrics = {}
+        for i, (label, value) in enumerate(
+            [
+                ("CPU do computador", "â€”"),
+                ("MemÃ³ria RAM", "â€”"),
+                ("Disco do projeto", "â€”"),
+                ("Python", platform.python_version()),
+                ("LigaÃ§Ã£o MySQL", "Ligado"),
+                ("Porta configurada", "3307"),
+            ]
+        ):
+            card = ctk.CTkFrame(cards, fg_color="#292929", height=105)
+            card.grid(row=i // 3, column=i % 3, sticky="nsew", padx=6, pady=8)
+            card.grid_propagate(False)
+            card.grid_columnconfigure(0, weight=1)
+            ctk.CTkLabel(card, text=label, text_color="gray60").grid(
+                row=0, column=0, pady=(15, 5)
+            )
+            v = ctk.CTkLabel(card, text=value, font=("Segoe UI", 24, "bold"))
+            v.grid(row=1, column=0)
+            self.metrics[label] = v
+        conf = ctk.CTkFrame(p, fg_color="#292929")
+        conf.pack(fill="x", pady=18)
+        ctk.CTkLabel(
+            conf, text="ConfiguraÃ§Ã£o MySQL", font=("Segoe UI", 21, "bold")
+        ).pack(anchor="w", padx=20, pady=18)
+        ctk.CTkLabel(
+            conf,
+            justify="left",
+            text=f"Servidor: 127.0.0.1\nPorta: 3307\nUtilizador: {self.username}\n\nSchema clÃ­nico: gestao_clinica\nSchema de seguranÃ§a: clinica_seguranca\nSchema DBA: clinica_dba",
+        ).pack(anchor="w", padx=20)
+        self.status = ctk.CTkLabel(
+            conf, text="SessÃ£o MySQL estabelecida.", text_color="#79c99e"
+        )
+        self.status.pack(anchor="w", padx=20, pady=15)
+        ctk.CTkButton(
+            conf, text="Testar ligaÃ§Ã£o MySQL", command=self.test_connection
+        ).pack(anchor="w", padx=20, pady=(0, 8))
+        ctk.CTkButton(
+            conf, text="Actualizar indicadores", command=self.refresh_metrics
+        ).pack(anchor="w", padx=20, pady=(0, 20))
+        self.refresh_metrics()
+
+    def refresh_metrics(self):
+        for key, value in [
+            ("CPU do computador", psutil.cpu_percent(interval=0.1)),
+            ("MemÃ³ria RAM", psutil.virtual_memory().percent),
+            (
+                "Disco do projeto",
+                shutil.disk_usage(Path(__file__).resolve().parent).used
+                / shutil.disk_usage(Path(__file__).resolve().parent).total
+                * 100,
+            ),
+        ]:
+            self.metrics[key].configure(text=f"{value:.1f}%")
+
+    def test_connection(self):
+        try:
+            with self.conn.cursor() as c:
+                c.execute("SELECT @@port")
+                port = c.fetchone()[0]
+            self.status.configure(
+                text=f"LigaÃ§Ã£o confirmada â€” porta {port}", text_color="#79c99e"
+            )
+            self.metrics["LigaÃ§Ã£o MySQL"].configure(text="Ligado")
+        except Exception as e:
+            self.status.configure(text="Falha na ligaÃ§Ã£o", text_color="#ef8888")
+            self.metrics["LigaÃ§Ã£o MySQL"].configure(text="Erro")
+            messagebox.showerror("MySQL", str(e))
+
+    def table_page(self, table):
+        self.heading(
+            self.content, self.page, "GestÃ£o de ClÃ­nica â€” consulta de registos"
+        )
+        bar = ctk.CTkFrame(self.content)
+        bar.pack(fill="x", pady=(0, 12))
+        ctk.CTkButton(bar, text="Actualizar", command=lambda: self.load(table)).pack(
+            side="left", padx=6, pady=8
+        )
+        for label, permission, proc, fields in ACTIONS.get(self.page, []):
+            if self.sessao.tem_permissao(permission):
+                ctk.CTkButton(
+                    bar,
+                    text=label,
+                    command=lambda p=proc, f=fields, k=permission: self.run_action(
+                        p, f, k
+                    ),
+                ).pack(side="left", padx=4)
+        frame = ctk.CTkFrame(self.content)
+        frame.pack(fill="both", expand=True)
+        frame.grid_rowconfigure(0, weight=1)
+        frame.grid_columnconfigure(0, weight=1)
+        style = ttk.Style(self)
+        style.theme_use("clam")
+        style.configure(
+            "Clinic.Treeview",
+            background="#292929",
+            fieldbackground="#292929",
+            foreground="#eeeeee",
+            rowheight=32,
+            borderwidth=0,
+        )
+        style.configure(
+            "Clinic.Treeview.Heading",
+            background="#353535",
+            foreground="#eeeeee",
+            font=("Segoe UI", 10, "bold"),
+        )
+        style.map("Clinic.Treeview", background=[("selected", "#21699c")])
+        self.tree = ttk.Treeview(
+            frame, show="headings", style="Clinic.Treeview", selectmode="browse"
+        )
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        for orient, row, col, sticky, cmd in [
+            ("vertical", 0, 1, "ns", self.tree.yview),
+            ("horizontal", 1, 0, "ew", self.tree.xview),
+        ]:
+            sb = ttk.Scrollbar(frame, orient=orient, command=cmd)
+            sb.grid(row=row, column=col, sticky=sticky)
+            self.tree.configure(
+                **{
+                    (
+                        "yscrollcommand" if orient == "vertical" else "xscrollcommand"
+                    ): sb.set
+                }
+            )
+        self.count = ctk.CTkLabel(self.content, text="", anchor="w")
+        self.count.pack(fill="x")
+        self.load(table)
+
+    def load(self, table):
+        if table not in self.modules.values():
+            return
+        self.pk = None
+        try:
+            with self.conn.cursor() as c:
+                c.execute("SELECT * FROM " + table + " LIMIT 500")
+                rows = c.fetchall()
+                cols = c.column_names
+            self.tree.delete(*self.tree.get_children())
+            self.tree["columns"] = cols
+            for col in cols:
+                self.tree.heading(col, text=col.replace("_", " ").capitalize())
+                self.tree.column(col, width=155, minwidth=85, stretch=False)
+            for row in rows:
+                self.tree.insert(
+                    "", "end", values=["" if v is None else v for v in row]
+                )
+            self.count.configure(text=f"{len(rows)} registos apresentados (limite 500)")
+            if table == "pacientes":
+                self.pk = next((x for x in ("paciente_id", "id") if x in cols), None)
+        except Exception as e:
+            messagebox.showerror("Consulta", str(e))
+
+    def abrir_form_tratamento(self):
+        self.sessao.exigir_permissao("TRATAMENTOS_GERIR")
+        tabela = self.modules["Tratamentos"]
+        TratamentoForm(
+            parent=self,
+            sessao=self.sessao,
+            callback=lambda: self.load(tabela),
+        )
+
+    def run_action(self, proc, fields, permission):
+        try:
+            self.sessao.exigir_permissao(permission)
+
+            if proc == "sp_registar_tratamento":
+                self.abrir_form_tratamento()
+                return
+
+            args = []
+            for field in fields:
+                value = simpledialog.askstring("OperaÃ§Ã£o", field, parent=self)
+                if value is None:
+                    return
+                args.append(value.strip() or None)
+
+            if not messagebox.askyesno("Confirmar", "Executar operaÃ§Ã£o?", parent=self):
+                return
+
+            chamar_procedure(self.conn, "gestao_clinica." + proc, tuple(args))
+            self.load(self.modules[self.page])
+        except Exception as e:
+            messagebox.showerror("OperaÃ§Ã£o", str(e), parent=self)
+
+    def logout(self):
+        if self.conn:
+            self.conn.close()
+            self.conn = None
+        self.username = ""
+        self.login_screen()
+
+    def close(self):
+        if self.conn:
+            self.conn.close()
+        self.destroy()
+
+
+if __name__ == "__main__":
+    App().mainloop()
+
+
+==================================================
+FICHEIRO: app\modules.py
+==================================================
+
+# ============================================================
+# PROJETO: USPraia-G1-GestaoClinica
+# FICHEIRO: app/modules.py
+# DESCRIÃ‡ÃƒO: MÃ³dulos, permissÃµes e aÃ§Ãµes por perfil
+# ============================================================
+
+
+# ============================================================
+# 1. MÃ“DULOS POR PERFIL
+# ============================================================
+
+MODULES_BY_ROLE = {
+    # --------------------------------------------------------
+    # DBA â€” AdministraÃ§Ã£o de bases de dados
+    # --------------------------------------------------------
+    "DBA": [
+        (
+            "Utilizadores",
+            "USUARIOS_GERIR",
+            "clinica_seguranca.vw_utilizadores_administracao",
+        ),
+        (
+            "Auditoria",
+            "AUDITORIA_CONSULTAR",
+            "clinica_seguranca.registo_acessos",
+        ),
+        (
+            "Incidentes",
+            "INCIDENTES_GERIR",
+            "clinica_dba.incidentes",
+        ),
+        (
+            "Backups",
+            "BACKUP_GERIR",
+            "clinica_dba.registo_backups",
+        ),
+        (
+            "Restauros",
+            "RESTAURO_GERIR",
+            "clinica_dba.registo_restauros",
+        ),
+        (
+            "MonitorizaÃ§Ã£o",
+            "MONITORIZAR",
+            "clinica_dba.monitorizacao",
+        ),
+        (
+            "Armazenamento",
+            "MONITORIZAR",
+            "clinica_dba.vw_armazenamento_schemas",
+        ),
+    ],
+
+    # --------------------------------------------------------
+    # MÃ‰DICO â€” GestÃ£o clÃ­nica
+    # --------------------------------------------------------
+    "MEDICO": [
+        (
+            "Meus pacientes",
+            "PACIENTES_CONSULTAR",
+            "gestao_clinica.vw_meus_pacientes",
+        ),
+        (
+            "Minhas consultas",
+            "CONSULTAS_CONSULTAR",
+            "gestao_clinica.vw_minhas_consultas",
+        ),
+        (
+            "Tratamentos",
+            "TRATAMENTOS_GERIR",
+            "gestao_clinica.vw_meus_tratamentos",
+        ),
+    ],
+
+    # --------------------------------------------------------
+    # RECECIONISTA â€” Atendimento e agendamento
+    # --------------------------------------------------------
+    "RECECIONISTA": [
+        (
+            "Pacientes",
+            "PACIENTES_CONSULTAR",
+            "gestao_clinica.pacientes",
+        ),
+        (
+            "Agenda",
+            "CONSULTAS_CONSULTAR",
+            "gestao_clinica.vw_agenda_recepcao",
+        ),
+    ],
+
+    # --------------------------------------------------------
+    # FINANCEIRO â€” FaturaÃ§Ã£o e pagamentos
+    # --------------------------------------------------------
+    "FINANCEIRO": [
+        (
+            "Faturas",
+            "FATURAS_GERIR",
+            "gestao_clinica.vw_consultas_faturacao",
+        ),
+        (
+            "Pagamentos",
+            "PAGAMENTOS_GERIR",
+            "gestao_clinica.vw_financeiro_seguro",
+        ),
+    ],
+}
+
+
+# ============================================================
+# 2. AÃ‡Ã•ES DISPONÃVEIS POR MÃ“DULO
+# ============================================================
+
+ACTIONS = {
+    # --------------------------------------------------------
+    # Cadastro de pacientes
+    # --------------------------------------------------------
+    "Pacientes": [
+        (
+            "Novo paciente",
+            "PACIENTES_GERIR",
+            "sp_cadastrar_paciente",
+            [
+                "Nome",
+                "NIF",
+                "Nascimento AAAA-MM-DD",
+                "Sexo",
+                "Telefone",
+                "Email",
+                "Morada",
+            ],
+        ),
+    ],
+
+    # --------------------------------------------------------
+    # Agendamento de consultas
+    # --------------------------------------------------------
+    "Agenda": [
+        (
+            "Agendar",
+            "CONSULTAS_GERIR",
+            "sp_agendar_consulta",
+            [
+                "ID paciente",
+                "ID mÃ©dico",
+                "Data AAAA-MM-DD HH:MM:SS",
+                "Motivo",
+                "Valor",
+            ],
+        ),
+    ],
+
+    # --------------------------------------------------------
+    # DiagnÃ³stico mÃ©dico
+    # --------------------------------------------------------
+    "Minhas consultas": [
+        (
+            "DiagnÃ³stico",
+            "CONSULTAS_GERIR",
+            "sp_atualizar_diagnostico",
+            [
+                "ID consulta",
+                "DiagnÃ³stico",
+                "ObservaÃ§Ãµes",
+            ],
+        ),
+    ],
+
+    # --------------------------------------------------------
+    # Registo de tratamentos
+    # --------------------------------------------------------
+    "Tratamentos": [
+        (
+            "Registar",
+            "TRATAMENTOS_GERIR",
+            "sp_registar_tratamento",
+            [
+                "ID consulta",
+                "ID tratamento",
+                "Quantidade",
+                "ObservaÃ§Ãµes",
+            ],
+        ),
+    ],
+
+    # --------------------------------------------------------
+    # EmissÃ£o de faturas
+    # --------------------------------------------------------
+    "Faturas": [
+        (
+            "Emitir",
+            "FATURAS_GERIR",
+            "sp_emitir_fatura",
+            [
+                "ID consulta",
+                "NÃºmero fatura",
+            ],
+        ),
+    ],
+
+    # --------------------------------------------------------
+    # Registo de pagamentos
+    # --------------------------------------------------------
+    "Pagamentos": [
+        (
+            "Registar",
+            "PAGAMENTOS_GERIR",
+            "sp_registar_pagamento",
+            [
+                "ID fatura",
+                "Valor",
+                "MÃ©todo",
+                "ReferÃªncia",
+            ],
+        ),
+    ],
+}
+
+
+==================================================
+FICHEIRO: app\database.py
+==================================================
+
+from pathlib import Path
+
+import mysql.connector
+
+
+HOST = "127.0.0.1"
+PORT = 3307
+
+CA_FILE = Path(
+    r"C:\ASBD\MySQLClinica\certs\ca.pem"
+)
+
+
+def conectar(username, password):
+
+    if not CA_FILE.is_file():
+
+        raise RuntimeError(
+            "Certificado CA nÃ£o encontrado."
+        )
+
+    conexao = mysql.connector.connect(
+
+        host=HOST,
+        port=PORT,
+
+        user=username,
+        password=password,
+
+        connection_timeout=10,
+
+        ssl_disabled=False,
+        ssl_ca=str(CA_FILE),
+
+        ssl_verify_cert=True,
+        ssl_verify_identity=True,
+
+        tls_versions=[
+            "TLSv1.2",
+            "TLSv1.3"
+        ],
+
+        autocommit=True
+    )
+
+    cursor = None
+
+    try:
+
+        cursor = conexao.cursor()
+
+        cursor.execute("SELECT @@port")
+
+        if cursor.fetchone()[0] != PORT:
+
+            raise RuntimeError(
+                "InstÃ¢ncia MySQL incorreta."
+            )
+
+        cursor.execute(
+            "SHOW SESSION STATUS "
+            "LIKE 'Ssl_cipher'"
+        )
+
+        resultado = cursor.fetchone()
+
+        if not resultado or not resultado[1]:
+
+            raise RuntimeError(
+                "LigaÃ§Ã£o TLS indisponÃ­vel."
+            )
+
+        cursor.execute(
+            "SET SESSION TRANSACTION "
+            "ISOLATION LEVEL READ COMMITTED"
+        )
+
+        cursor.execute("SET ROLE DEFAULT")
+
+        return conexao
+
+    except Exception:
+
+        conexao.close()
+
+        raise
+
+    finally:
+
+        if cursor:
+            cursor.close()
+
+
+def consultar(
+    conexao,
+    sql,
+    parametros=None
+):
+
+    cursor = conexao.cursor(dictionary=True)
+
+    try:
+
+        cursor.execute(
+            sql,
+            parametros or ()
+        )
+
+        return cursor.fetchall()
+
+    finally:
+
+        cursor.close()
+
+
+def chamar_procedure(
+    conexao,
+    procedure,
+    parametros=()
+):
+
+    cursor = conexao.cursor(dictionary=True)
+
+    resultados = []
+
+    try:
+
+        cursor.callproc(
+            procedure,
+            parametros
+        )
+
+        for resultado in cursor.stored_results():
+
+            resultados.extend(
+                resultado.fetchall()
+            )
+
+        return resultados
+
+    finally:
+
+        cursor.close()
+
+
+==================================================
+FICHEIRO: app\session.py
+==================================================
+
+
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass
+class Sessao:
+
+    usuario_id: int
+    nome: str
+    username: str
+    perfil: str
+    conexao: Any
+
+    permissoes: set[str] = field(
+        default_factory=set
+    )
+
+    def tem_permissao(self, permissao):
+
+        return permissao in self.permissoes
+
+    def exigir_permissao(self, permissao):
+
+        if not self.tem_permissao(permissao):
+
+            raise PermissionError(
+                "OperaÃ§Ã£o nÃ£o autorizada."
+            )
+
+    def terminar(self):
+
+        if self.conexao:
+
+            try:
+
+                if self.conexao.is_connected():
+                    self.conexao.close()
+
+            finally:
+
+                self.conexao = None
+                self.permissoes.clear()
+
+
+==================================================
+FICHEIRO: app\forms\tratamento_form.py
+==================================================
+
+from decimal import Decimal
+
+import customtkinter as ctk
+
+from tkinter import messagebox
+
+from app.database import consultar, chamar_procedure
+
+
+class TratamentoForm(ctk.CTkToplevel):
+
+    def __init__(self, parent, sessao, callback=None):
+
+        sessao.exigir_permissao("TRATAMENTOS_GERIR")
+
+        super().__init__(parent)
+
+        self.parent = parent
+        self.sessao = sessao
+        self.conn = sessao.conexao
+        self.callback = callback
+
+        self.consultas = {}
+        self.tratamentos = {}
+
+        self.title("Registar tratamento")
+        self.geometry("680x680")
+        self.minsize(600, 580)
+
+        self.transient(parent)
+
+        self.protocol("WM_DELETE_WINDOW", self.destroy)
+
+        self.consulta_var = ctk.StringVar()
+        self.tratamento_var = ctk.StringVar()
+        self.quantidade_var = ctk.StringVar(value="1")
+        self.preco_var = ctk.StringVar(value="0,00 CVE")
+        self.subtotal_var = ctk.StringVar(value="0,00 CVE")
+
+        self.criar_interface()
+
+        self.quantidade_var.trace_add("write", self.calcular_subtotal)
+
+        self.carregar_dados()
+
+        self.update_idletasks()
+        self.centralizar()
+        self.grab_set()
+        self.focus()
+
+    def centralizar(self):
+
+        largura = self.winfo_width()
+        altura = self.winfo_height()
+
+        x = self.parent.winfo_rootx() + (self.parent.winfo_width() - largura) // 2
+
+        y = self.parent.winfo_rooty() + (self.parent.winfo_height() - altura) // 2
+
+        self.geometry(f"+{max(0, x)}+{max(0, y)}")
+
+    @staticmethod
+    def formatar_moeda(valor):
+
+        texto = f"{valor:,.2f}"
+
+        texto = texto.replace(",", "X").replace(".", ",").replace("X", ".")
+
+        return f"{texto} CVE"
+
+    def criar_interface(self):
+
+        painel = ctk.CTkScrollableFrame(self, fg_color="transparent")
+
+        painel.pack(fill="both", expand=True, padx=25, pady=20)
+
+        ctk.CTkLabel(
+            painel,
+            text="Registar tratamento",
+            font=("Segoe UI", 26, "bold"),
+            anchor="w",
+        ).pack(fill="x")
+
+        ctk.CTkLabel(
+            painel,
+            text="GestÃ£o ClÃ­nica | USPraia-G1 | MEDICO",
+            text_color="gray65",
+            anchor="w",
+        ).pack(fill="x", pady=(0, 20))
+
+        # Consulta
+
+        ctk.CTkLabel(painel, text="Consulta", anchor="w").pack(fill="x")
+
+        self.combo_consulta = ctk.CTkComboBox(
+            painel,
+            variable=self.consulta_var,
+            values=["A carregar..."],
+            state="readonly",
+            height=40,
+        )
+
+        self.combo_consulta.pack(fill="x", pady=(4, 15))
+
+        # Tratamento
+
+        ctk.CTkLabel(painel, text="Tratamento", anchor="w").pack(fill="x")
+
+        self.combo_tratamento = ctk.CTkComboBox(
+            painel,
+            variable=self.tratamento_var,
+            values=["A carregar..."],
+            state="readonly",
+            command=self.selecionar_tratamento,
+            height=40,
+        )
+
+        self.combo_tratamento.pack(fill="x", pady=(4, 15))
+
+        # Quantidade e preÃ§o
+
+        linha = ctk.CTkFrame(painel, fg_color="transparent")
+
+        linha.pack(fill="x", pady=(0, 15))
+
+        linha.grid_columnconfigure(0, weight=1)
+        linha.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(linha, text="Quantidade").grid(row=0, column=0, sticky="w")
+
+        ctk.CTkLabel(linha, text="PreÃ§o unitÃ¡rio").grid(
+            row=0, column=1, sticky="w", padx=(10, 0)
+        )
+
+        self.entry_quantidade = ctk.CTkEntry(
+            linha, textvariable=self.quantidade_var, height=40
+        )
+
+        self.entry_quantidade.grid(row=1, column=0, sticky="ew", pady=4)
+
+        self.entry_preco = ctk.CTkEntry(
+            linha, textvariable=self.preco_var, state="readonly", height=40
+        )
+
+        self.entry_preco.grid(row=1, column=1, sticky="ew", padx=(10, 0), pady=4)
+
+        # ObservaÃ§Ãµes
+
+        ctk.CTkLabel(painel, text="ObservaÃ§Ãµes", anchor="w").pack(fill="x")
+
+        self.observacoes = ctk.CTkTextbox(painel, height=100, font=("Segoe UI", 13))
+
+        self.observacoes.pack(fill="x", pady=(4, 15))
+
+        # Subtotal
+
+        resumo = ctk.CTkFrame(painel, fg_color="#303030")
+
+        resumo.pack(fill="x", pady=(0, 20))
+
+        ctk.CTkLabel(
+            resumo, text="Valor total do tratamento", text_color="gray70"
+        ).pack(pady=(10, 0))
+
+        ctk.CTkLabel(
+            resumo,
+            textvariable=self.subtotal_var,
+            font=("Segoe UI", 28, "bold"),
+            text_color="#79c99e",
+        ).pack(pady=(0, 12))
+
+        # BotÃµes
+
+        botoes = ctk.CTkFrame(painel, fg_color="transparent")
+
+        botoes.pack(fill="x")
+
+        botoes.grid_columnconfigure(0, weight=1)
+        botoes.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkButton(
+            botoes,
+            text="Cancelar",
+            fg_color="#555555",
+            hover_color="#444444",
+            height=42,
+            command=self.destroy,
+        ).grid(row=0, column=0, sticky="ew", padx=(0, 5))
+
+        self.btn_registar = ctk.CTkButton(
+            botoes,
+            text="Registar tratamento",
+            height=42,
+            state="disabled",
+            command=self.registar,
+        )
+
+        self.btn_registar.grid(row=0, column=1, sticky="ew", padx=(5, 0))
+
+    def carregar_dados(self):
+
+        try:
+
+            consultas = consultar(
+                self.conn,
+                """
+                SELECT
+                    consulta_id,
+                    paciente,
+                    data_consulta,
+                    estado
+                FROM gestao_clinica.vw_consultas_disponiveis_tratamento
+                ORDER BY data_consulta DESC
+                """,
+            )
+
+            tratamentos = consultar(
+                self.conn,
+                """
+                SELECT
+                    tratamento_id,
+                    nome,
+                    preco
+                FROM gestao_clinica.vw_catalogo_tratamentos
+                ORDER BY nome
+                """,
+            )
+
+            for consulta in consultas:
+
+                data = consulta["data_consulta"].strftime("%d/%m/%Y %H:%M")
+
+                texto = (
+                    f"{consulta['consulta_id']} | "
+                    f"{consulta['paciente']} | "
+                    f"{data} | "
+                    f"{consulta['estado']}"
+                )
+
+                self.consultas[texto] = consulta
+
+            for tratamento in tratamentos:
+
+                texto = f"{tratamento['tratamento_id']} - " f"{tratamento['nome']}"
+
+                self.tratamentos[texto] = tratamento
+
+            lista_consultas = list(self.consultas)
+
+            lista_tratamentos = list(self.tratamentos)
+
+            self.combo_consulta.configure(
+                values=lista_consultas or ["Sem consultas disponÃ­veis"]
+            )
+
+            self.combo_tratamento.configure(
+                values=lista_tratamentos or ["Sem tratamentos disponÃ­veis"]
+            )
+
+            self.consulta_var.set(
+                lista_consultas[0] if lista_consultas else "Sem consultas disponÃ­veis"
+            )
+
+            self.tratamento_var.set(
+                lista_tratamentos[0]
+                if lista_tratamentos
+                else "Sem tratamentos disponÃ­veis"
+            )
+
+            self.calcular_subtotal()
+
+        except Exception as erro:
+
+            self.btn_registar.configure(state="disabled")
+
+            messagebox.showerror("Erro de consulta", str(erro), parent=self)
+
+    def selecionar_tratamento(self, valor):
+
+        self.calcular_subtotal()
+
+    def calcular_subtotal(self, *_):
+
+        tratamento = self.tratamentos.get(self.tratamento_var.get())
+
+        if not tratamento:
+
+            self.preco_var.set("0,00 CVE")
+            self.subtotal_var.set("0,00 CVE")
+
+            self.btn_registar.configure(state="disabled")
+
+            return
+
+        preco = Decimal(str(tratamento["preco"]))
+
+        self.preco_var.set(self.formatar_moeda(preco))
+
+        try:
+
+            quantidade = int(self.quantidade_var.get())
+
+            if not 1 <= quantidade <= 4294967295:
+                raise ValueError
+
+        except ValueError:
+
+            self.subtotal_var.set("Quantidade invÃ¡lida")
+
+            self.btn_registar.configure(state="disabled")
+
+            return
+
+        subtotal = preco * quantidade
+
+        self.subtotal_var.set(self.formatar_moeda(subtotal))
+
+        self.btn_registar.configure(state="normal" if self.consultas else "disabled")
+
+    def registar(self):
+
+        try:
+
+            self.sessao.exigir_permissao("TRATAMENTOS_GERIR")
+
+            consulta = self.consultas.get(self.consulta_var.get())
+
+            tratamento = self.tratamentos.get(self.tratamento_var.get())
+
+            if not consulta:
+
+                raise ValueError("Selecione uma consulta vÃ¡lida.")
+
+            if not tratamento:
+
+                raise ValueError("Selecione um tratamento vÃ¡lido.")
+
+            quantidade = int(self.quantidade_var.get())
+
+            if not 1 <= quantidade <= 4294967295:
+
+                raise ValueError("Quantidade invÃ¡lida.")
+
+            observacoes = self.observacoes.get("1.0", "end").strip()
+
+            preco = Decimal(str(tratamento["preco"]))
+
+            subtotal = preco * quantidade
+
+            confirmar = messagebox.askyesno(
+                "Confirmar tratamento",
+                (
+                    f"Consulta: {consulta['consulta_id']}\n"
+                    f"Paciente: {consulta['paciente']}\n"
+                    f"Tratamento: {tratamento['nome']}\n"
+                    f"Quantidade: {quantidade}\n"
+                    f"Subtotal estimado: "
+                    f"{self.formatar_moeda(subtotal)}\n\n"
+                    "Confirma o registo?"
+                ),
+                parent=self,
+            )
+
+            if not confirmar:
+                return
+
+            self.btn_registar.configure(state="disabled")
+
+            chamar_procedure(
+                self.conn,
+                "gestao_clinica.sp_registar_tratamento",
+                (
+                    consulta["consulta_id"],
+                    tratamento["tratamento_id"],
+                    quantidade,
+                    observacoes or None,
+                ),
+            )
+
+        except Exception as erro:
+
+            messagebox.showerror("Erro no registo", str(erro), parent=self)
+
+            self.calcular_subtotal()
+
+            return
+
+        messagebox.showinfo("Sucesso", "Tratamento registado com sucesso.", parent=self)
+
+        self.destroy()
+
+        if self.callback:
+            self.callback()
+
+
+==================================================
+FICHEIRO: app\forms\__init__.py
+==================================================
+
+from .tratamento_form import TratamentoForm
+

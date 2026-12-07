@@ -1,0 +1,5 @@
+# Relatório técnico — ASBD / Universidade de Santiago
+## Partes I–VII
+I: ambiente virtual e interface escura com indicadores. II: validação da instância existente, sem inicialização. III: estrutura exportada real (22 tabelas, 16 views, 10 procedures, 2 triggers). IV: autenticação recuperada da Parte 2, bcrypt, roles e permissões. V: TLS com validação de identidade e auditoria por procedures existentes. VI: consultas de armazenamento e scripts históricos para revisão. VII: scripts de backup e restauro recuperados para revisão; PITR ainda não certificado.
+## Limitações
+CRUD integral, administração de contas, provisionamento de instância nova, dados fictícios novos, integração de backups no painel e PITR automatizado não estão concluídos. Os códigos de permissão de escrita devem ser confirmados na base real (dump sem dados). O SQL de referência contém definidores e comandos destrutivos; não importar na produção. Os scripts administrativos originais não foram testados nem devem ser executados em lote. Não foram incluídos ficheiros .env reais, ambientes virtuais, logs ou chaves. Scripts de contas com palavras-passe literais foram excluídos.

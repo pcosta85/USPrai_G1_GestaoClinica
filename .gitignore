@@ -1,0 +1,74 @@
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.env
+*.pem
+*.key
+*.log
+backups/
+exports/
+
+# Ambiente virtual Python
+.venv/
+venv/
+env/
+
+# Cache Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Configuracoes confidenciais
+.env
+.env.*
+!.env.example
+config_local.py
+secrets.json
+*.mylogin.cnf
+
+# Certificados e chaves
+certs/
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Backups
+backups/
+backup/
+backup_codigo_*/
+*.zip
+*.7z
+*.bak
+
+# Dados MySQL
+data/
+*.ibd
+*.ibdata
+*.pid
+mysql-bin.*
+recovery-bin.*
+
+# Logs
+logs/
+*.log
+
+# Testes e cobertura
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Distribuicao
+build/
+dist/
+*.egg-info/
+
+# IDE
+.vscode/
+.idea/
+
+# Windows
+Thumbs.db
+Desktop.ini
