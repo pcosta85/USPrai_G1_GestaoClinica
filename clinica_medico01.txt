@@ -19,4 +19,14 @@ clinica_dba01 - Loucoste@9850053
 dba_teste - costa9850053
 ---
 backup_clinica- Clinica@Backup#2026!M7x9 - pGJ@t%FYI0t<(MqG,p
+---
+porta - 3308
+clinica_dba01 - >Vu-tAYxI<k_9XNvXS)R
 
+clinica_medico01 - KJAqgz&Ysc}4!SBOd>TP
+
+clinica_recepcao01 - MtDl;C.)E/LUQcom[6B>
+
+clinica_financeiro01 - eHnK-J]/Skt<>UleGsMt
+
+backup_clinica - T{Fi1X+,snbR;LYvx/D+
